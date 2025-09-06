@@ -1,0 +1,149 @@
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GHOST 5× – Single Signal (Odd/Even)</title>
+<style>
+  :root{
+    --bg:#0b0e14; --card:#111827; --ink:#e5e7eb; --muted:#a5b4fc; --line:#1f2937;
+    --accent:#7c3aed; --good:#16a34a; --good-bg:#052e16; --good-br:#14532d;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font:15px/1.6 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Arial;color:var(--ink);background:var(--bg)}
+  .wrap{max-width:720px;margin:24px auto;padding:0 16px}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  h1{margin:0;font-size:18px;color:#c4b5fd}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  .pad{padding:16px}
+  .row{display:flex;align-items:center;gap:12px}
+  .btn{appearance:none;border:1px solid var(--line);background:#0f172a;color:var(--ink);padding:10px 14px;border-radius:12px;cursor:pointer}
+  .btn.primary{background:var(--accent);border-color:transparent}
+  .btn:hover{filter:brightness(1.05)}
+  input[type="password"]{width:100%;background:#0f172a;border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:12px}
+  .ghost-card{position:relative;border-radius:24px;background:linear-gradient(180deg,#0f1220, #0b0e14);border:1px solid var(--line);padding:20px 16px;overflow:hidden}
+  .ghost-card::after{content:"";position:absolute;right:-50px;top:-50px;width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,#7c3aed55 0%,transparent 60%);filter:blur(12px)}
+  .field{background:#0f172a;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .label{font-size:12px;opacity:.6}
+  .value{font-size:18px;font-weight:600}
+  .badge{display:inline-flex;gap:8px;align-items:center;font-size:12px;border:1px solid var(--line);background:#0f172a;border-radius:999px;padding:6px 10px}
+  .safe{display:inline-flex;gap:8px;align-items:center;background:var(--good-bg);color:#86efac;border:1px solid var(--good-br);border-radius:10px;padding:6px 10px;margin-top:10px}
+  .mono{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}
+  .sep{height:1px;background:var(--line);margin:10px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>👻 GHOST 5× – Single Signal</h1>
+    <div id="clock" class="mono" title="Current time"></div>
+  </header>  <!-- LOCK -->  <section id="lock" class="card pad">
+    <div style="font-size:14px;margin-bottom:8px">Enter Password</div>
+    <input id="pw" type="password" placeholder="••••" />
+    <button id="unlock" class="btn primary" style="width:100%;margin-top:12px">Unlock</button>
+    <div style="opacity:.7;font-size:12px;margin-top:8px">Change password inside the file → <span class="mono">APP_PASSWORD</span></div>
+  </section>  <!-- APP -->  <section id="app" style="display:none">
+    <div class="card pad" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div class="row">
+        <label class="row" style="font-size:14px;opacity:.85"><input id="fmt24" type="checkbox" checked /> 24h</label>
+        <label class="row" style="font-size:14px;opacity:.85"><input id="chime" type="checkbox" /> Chime</label>
+      </div>
+      <div class="badge"><span id="modeTag">odd/even</span> • <span>minutes for this hour:</span> <span class="mono" id="mins"></span></div>
+    </div><div class="ghost-card">
+  <div class="row" style="gap:10px;margin-bottom:8px">
+    <div style="font-weight:700;letter-spacing:.5px;text-shadow:0 0 8px rgba(255,0,0,.25)">GHOST 5× SIGNAL</div>
+  </div>
+  <div id="sigWrap">
+    <div style="opacity:.7;font-size:14px">Press Generate to get the next 5× signal.</div>
+  </div>
+  <div class="row" style="margin-top:14px">
+    <button id="gen" class="btn primary">Generate</button>
+    <button id="copy" class="btn">Copy</button>
+  </div>
+</div>
+
+  </section>
+</div><script>
+// ================== SETTINGS ==================
+const APP_PASSWORD = "ghost5x"; // << change this if you want
+
+// If a specific hour needs a bespoke list, add here (0–23). Example: { 16:[2,8,12] }
+const FIXED_BY_HOUR = {};
+
+// Odd/Even global patterns
+const ODD_HOUR_MINUTES  = [8,11,15,20,23,27,31,34,38,42,45,49,51,54,58]; // ඔත්තේ
+const EVEN_HOUR_MINUTES = [3,6,10,11,14,18,20,23,27,35,38,42,45,49,50,53,57]; // ඉරට්ටේ
+// ==============================================
+
+const $ = (id)=>document.getElementById(id);
+const clock = $("clock"), pw = $("pw"), unlock = $("unlock"), lock = $("lock"), app = $("app");
+const fmt24 = $("fmt24"), chime = $("chime"), mins = $("mins"), modeTag = $("modeTag"), sigWrap = $("sigWrap");
+const btnGen = $("gen"), btnCopy = $("copy");
+
+// live clock
+function updateClock(){ const d=new Date(); clock.textContent = d.toLocaleString([], {hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false}); updateMinuteBadge(d); }
+setInterval(updateClock, 250); updateClock();
+
+unlock.addEventListener('click', () => {
+  if (pw.value === APP_PASSWORD) { lock.style.display='none'; app.style.display='block'; localStorage.setItem('g5x-unlocked','1'); }
+  else alert('Wrong password');
+});
+if (localStorage.getItem('g5x-unlocked')==='1'){ lock.style.display='none'; app.style.display='block'; }
+
+function getMinutesForHour(h){
+  if (FIXED_BY_HOUR[h] && FIXED_BY_HOUR[h].length) return FIXED_BY_HOUR[h].slice().sort((a,b)=>a-b);
+  const list = (h % 2 === 1) ? ODD_HOUR_MINUTES : EVEN_HOUR_MINUTES; // odd→OTTHE, even→IRATTĒ
+  return list.slice().sort((a,b)=>a-b);
+}
+
+function nextSignal(from){
+  const cur = new Date(from);
+  const hour = cur.getHours();
+  const list = getMinutesForHour(hour);
+  const cm = cur.getMinutes();
+  const cs = cur.getSeconds();
+  let m = list.find(v => v > cm || (v === cm && cs < 50));
+  if (m !== undefined){ const d=new Date(cur); d.setMinutes(m,0,0); return {when:d,label:(hour%2===1?'OTTHE':'IRATTĒ')}; }
+  const nh = (hour + 1) % 24; const list2 = getMinutesForHour(nh); const first = list2[0] ?? 0; const d=new Date(cur); d.setHours(hour+1, first, 0, 0); return {when:d,label:(nh%2===1?'OTTHE':'IRATTĒ')};
+}
+
+function fmtTime(d){ return d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12: !fmt24.checked}); }
+
+function renderSignal(sig){
+  sigWrap.innerHTML = ''+
+    '<div class="row" style="gap:12px;flex-wrap:wrap">'+
+      '<div class="field" style="min-width:46%">'+
+        '<div class="label">Time</div><div class="value">'+fmtTime(sig.when)+'</div>'+
+      '</div>'+
+      '<div class="field" style="min-width:46%">'+
+        '<div class="label">Odd</div><div class="value">5x (fixed)</div>'+
+      '</div>'+
+    '</div>'+
+    '<div class="safe">✅ <span>SAFE ENTRY</span></div>';
+}
+
+btnGen.addEventListener('click', ()=>{ const sig = nextSignal(new Date()); last = sig; renderSignal(sig); });
+let last = null;
+btnCopy.addEventListener('click', ()=>{ if(!last) return; const txt = `${fmtTime(last.when)} – 5x (${last.label.toLowerCase()})`; navigator.clipboard.writeText(txt).catch(()=>prompt('Copy:', txt)); });
+
+function updateMinuteBadge(d){
+  const hour=d.getHours(); const list = getMinutesForHour(hour); mins.textContent = list.map(x=>String(x).padStart(2,'0')).join(', ');
+  modeTag.textContent = (hour%2===1? 'odd (OTTHE)' : 'even (IRATTĒ)');
+}
+
+// chime at minute start if fixed
+let lastKey='';
+setInterval(()=>{
+  if(!chime.checked) return; const d=new Date(); const mm=d.getMinutes(); const ss=d.getSeconds(); const hh=d.getHours();
+  const list = getMinutesForHour(hh); const key=`${hh}:${mm}`;
+  if(ss===0 && list.includes(mm) && lastKey!==key){ lastKey=key; try{beep();}catch{}}
+},250);
+
+function beep(){
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();
+  const o=ctx.createOscillator(); const g=ctx.createGain(); o.type='sine'; o.frequency.value=880; o.connect(g); g.connect(ctx.destination);
+  g.gain.setValueAtTime(0.0001, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime+0.01); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime+0.25);
+  o.start(); o.stop(ctx.currentTime+0.3);
+}
+</script></body>
+</html>
